@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Zancada</title>
+<meta name="theme-color" content="#ff4f1f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Zancada">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="bar"><span class="logo">zancada<i>.</i></span><span class="step" id="stepLbl">Vitoria-Gasteiz</span></header>
+
+<main>
+<section class="scr on" id="s1">
+  <div class="seg tabs" id="tabs"><button data-v="gen" aria-pressed="true">A tu medida</button><button data-v="pop" aria-pressed="false">Populares</button></div>
+  <div><p class="lbl">Actividad</p><div class="seg" id="actSeg"><button data-v="correr" aria-pressed="true">Correr</button><button data-v="caminar" aria-pressed="false">Caminar</button></div></div>
+  <div id="genBox" class="col">
+    <div><p class="lbl">Medida</p><div class="seg" id="unitSeg"><button data-v="km" aria-pressed="true">Kilómetros</button><button data-v="min" aria-pressed="false">Tiempo</button></div></div>
+    <div><div class="seg" id="qtySeg"></div><p class="note" id="qtyNote"></p></div>
+    <div><p class="lbl">Salida</p><div class="seg grid2" id="startSeg"></div><p class="note" id="gpsNote"></p></div>
+    <button class="go" id="bPropose">Proponer recorridos</button>
+  </div>
+  <div id="popBox" class="col" hidden>
+    <p class="note">Recorridos fijos preparados por el equipo de rutas. Ve hasta la salida y pulsa «Salir»: la app te sigue desde el punto del recorrido en el que estés.</p>
+  </div>
+  <p class="lbl" id="propLbl"></p>
+  <div class="cards" id="cards"></div>
+  <button class="go" id="to2" disabled>Elegir modo</button>
+  <p class="note small">Tu ubicación no sale del móvil: las rutas se calculan aquí. Mapa: © OpenStreetMap contributors (ODbL), vía Overture Maps.</p>
+</section>
+
+<section class="scr" id="s2">
+  <h2>¿Cómo quieres salir?</h2>
+  <div><p class="lbl">Sonido</p><div class="seg" data-k="sound"><button data-v="narr">Narración</button><button data-v="music">Mi música</button></div><p class="note">Con «Mi música» solo oyes avisos de giro y de km sobre tu música.</p></div>
+  <div><p class="lbl">Idioma de la narración</p><div class="seg" data-k="lang"><button data-v="es">Español</button><button data-v="en">English</button></div></div>
+  <div><p class="lbl">Cantidad de narración</p><div class="seg" data-k="dens"><button data-v="menos">Menos</button><button data-v="normal">Normal</button><button data-v="todo">Todo</button></div></div>
+  <div><p class="lbl">Avisos de giro por voz</p><div class="seg" data-k="turns"><button data-v="si">Sí</button><button data-v="no">No</button></div></div>
+  <div id="atajoBox" hidden><p class="lbl">Atajo señalizado</p><div class="seg" data-k="atajo"><button data-v="no">Ruta completa</button><button data-v="si">Tomar el atajo</button></div></div>
+  <p class="note" id="pkgNote">Al salir se guardan en el móvil los audios de la ruta. Luego funciona sin conexión.</p>
+  <div class="prog" aria-hidden="true"><i id="pkgBar"></i></div>
+  <button class="go" id="to3">Descargar y salir</button>
+  <button class="go ghost" id="back1">Volver</button>
+</section>
+
+<section class="scr" id="s3">
+  <div class="banner" id="banner" role="status"></div>
+  <div id="map" class="map"></div>
+  <div class="stats"><div><b id="stT">0:00</b><span>tiempo</span></div><div><b id="stD">0,00</b><span>km</span></div><div><b id="stP">–</b><span>ritmo /km</span></div><div><b id="stA">–</b><span>medio /km</span></div></div>
+  <p class="gps" id="gpsLine">Buscando GPS…</p>
+  <div class="now" id="now"></div>
+  <div class="ctrl"><button class="main" id="bPause">Pausa</button><button id="bRep">Repetir</button><button id="bSkip">Saltar</button><button id="bCenter">Centrar</button></div>
+  <button class="go ghost" id="bEnd">Terminar</button>
+  <details><summary>Registro del motor</summary><ul class="log" id="log"></ul></details>
+</section>
+
+<section class="scr" id="s4">
+  <h2 id="sumTitle">Salida completada</h2>
+  <div id="map2" class="map"></div>
+  <div class="stats three"><div><b id="rT">–</b><span>tiempo</span></div><div><b id="rD">–</b><span>km</span></div><div><b id="rP">–</b><span>ritmo /km</span></div></div>
+  <button class="go" id="bGpx">Descargar GPX</button>
+  <p class="note">Para Strava: descarga el GPX y súbelo en strava.com → «Subir actividad» → «Archivo». La app no envía nada por su cuenta.</p>
+  <p class="lbl">Lugares de la ruta</p>
+  <ul class="list" id="heard"></ul>
+  <button class="go ghost" id="bAgain">Otra salida</button>
+</section>
+</main>
+
+<div class="dlg" id="dlg" hidden><div><p id="dlgTxt"></p><div class="ctrl two"><button id="dlgNo">Seguir corriendo</button><button class="main" id="dlgYes">Terminar</button></div></div></div>
+
+<script src="vendor/leaflet.js"></script>
+<script src="router.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
