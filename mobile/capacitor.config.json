@@ -1,0 +1,7 @@
+{
+  "appId": "run.zancada.app",
+  "appName": "Zancada",
+  "webDir": "www",
+  "android": { "useLegacyBridge": true },
+  "ios": { "contentInset": "never" }
+}

@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Zancada</string>
+    <string name="title_activity_main">Zancada</string>
+    <string name="package_name">run.zancada.app</string>
+    <string name="custom_url_scheme">run.zancada.app</string>
+    <string name="capacitor_background_geolocation_notification_channel_name">Salida en marcha</string>
+    <string name="capacitor_background_geolocation_notification_color">#FF4F1F</string>
+</resources>

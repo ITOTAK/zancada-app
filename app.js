@@ -15,6 +15,9 @@ const T = {
   es: { left: 'izquierda', right: 'derecha', turnL: 'gira a la izquierda', turnR: 'gira a la derecha', in: 'En 50 metros', off: 'Te has salido del recorrido. Vuelve hacia la ruta', back: 'De vuelta en el recorrido', km: n => `Kilómetro ${n}`, pace: 'ritmo', end: 'Has llegado. Fin del recorrido', start: 'Empieza la salida', ahead: 'Delante de ti' },
   en: { left: 'left', right: 'right', turnL: 'turn left', turnR: 'turn right', in: 'In 50 metres', off: 'You are off the route. Head back to it', back: 'Back on the route', km: n => `Kilometre ${n}`, pace: 'pace', end: 'You have arrived. Route finished', start: 'Starting your run', ahead: 'Ahead of you' }
 };
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const BG = NATIVE ? window.Capacitor.registerPlugin('BackgroundGeolocation') : null;
+const fromBG = l => ({ coords: { longitude: l.longitude, latitude: l.latitude, accuracy: l.accuracy, heading: l.bearing, speed: l.speed }, timestamp: l.time || Date.now() });
 const SIM = /sim/.test(location.hash), SIMK = SIM ? +(location.hash.match(/sim(\d+)/) || [0, 5])[1] : 1;
 const DEF = { tab: 'gen', mode: 'correr', unit: 'km', qty: 5, start: 'me', sound: 'narr', lang: 'es', dens: 'normal', turns: 'si', atajo: 'no' };
 let st = Object.assign({}, DEF); try { Object.assign(st, JSON.parse(localStorage.getItem('zancada.st') || '{}')); } catch (e) {}
@@ -28,12 +31,24 @@ const Geo = {
   start(cb) {
     this.cb = cb;
     if (SIM) { this.simT = setInterval(() => this.simStep(), 1000); return; }
+    if (NATIVE) {
+      BG.addWatcher({ backgroundMessage: 'Zancada sigue tu salida para avisarte de giros y lugares.', backgroundTitle: 'Zancada · salida en marcha', requestPermissions: true, stale: false, distanceFilter: 0 },
+        (l, err) => { if (err) { gpsLine(err.code === 'NOT_AUTHORIZED' ? 'Sin permiso de ubicación: actívalo en Ajustes > Zancada' : 'Sin señal GPS…', true); return; } if (l) cb(fromBG(l)); })
+        .then(id => { this.nid = id; }).catch(e => gpsLine('No se pudo iniciar el GPS: ' + e.message, true));
+      return;
+    }
     if (!navigator.geolocation) { gpsLine('Este navegador no da la ubicación', true); return; }
     this.watchId = navigator.geolocation.watchPosition(p => cb(p), e => gpsLine(e.code === 1 ? 'Permiso de ubicación denegado: actívalo en Ajustes' : 'Sin señal GPS…', true), { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
   },
-  stop() { if (this.watchId != null) navigator.geolocation.clearWatch(this.watchId); this.watchId = null; clearInterval(this.simT); },
+  stop() { if (this.nid != null) { BG.removeWatcher({ id: this.nid }).catch(() => {}); this.nid = null; } if (this.watchId != null) navigator.geolocation.clearWatch(this.watchId); this.watchId = null; clearInterval(this.simT); },
   once() {
     if (SIM) return Promise.resolve({ coords: { longitude: -2.6731, latitude: 42.8467, accuracy: 8 }, timestamp: Date.now() });
+    if (NATIVE) return new Promise((ok, ko) => {
+      let id = null, best = null, done = false;
+      const fin = (v, e) => { if (done) return; done = true; clearTimeout(t); if (id != null) BG.removeWatcher({ id }).catch(() => {}); v ? ok(v) : ko(e || { code: 2 }); };
+      const t = setTimeout(() => fin(best), 20000);
+      BG.addWatcher({ requestPermissions: true, stale: true }, (l, err) => { if (err) return fin(null, { code: err.code === 'NOT_AUTHORIZED' ? 1 : 2 }); if (!l) return; const p = fromBG(l); if (!best || p.coords.accuracy < best.coords.accuracy) best = p; if (p.coords.accuracy <= 30 && Date.now() - p.timestamp < 30000) fin(p); }).then(x => { id = x; if (done) BG.removeWatcher({ id }).catch(() => {}); }).catch(e => fin(null, e));
+    });
     return new Promise((ok, ko) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(ok, ko, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }) : ko({ code: 2 }));
   },
   simS: 0,
@@ -149,7 +164,7 @@ $('#to3').onclick = async () => {
   // desbloqueo de audio y voz en iOS: tiene que ocurrir dentro del toque
   try { PL.src = SILENT; PL.play().catch(() => {}); } catch (e) {}
   try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {}
-  keepAwake();
+  if (!NATIVE) keepAwake();
   const r = route(), files = [];
   if (st.sound === 'narr') for (const p of r.pois) if (p.audio && p.audio[st.lang]) for (const v of Object.values(p.audio[st.lang])) for (const x of Object.values(v)) files.push(x.f);
   const uniq = [...new Set(files)].filter(f => !blobs[f]); let done = 0, fail = 0; $('#to3').disabled = true;
@@ -191,7 +206,7 @@ function start() {
   run = { r, L, pois, t: 0, s: 0, dist: 0, ll: null, h: 0, speed: st.mode === 'correr' ? 3 : 1.3, fired: new Set(), heard: [], queue: [], playing: null, lastEnd: -99, paused: false, offT: 0, isOff: false, kmDone: 0, track: [], last: null, ended: false, logs: [], fix: false, wall: Date.now(), dRoute: 0, acquired: false };
   Geo.simS = 0;
   $('#log').innerHTML = ''; log(`Salida: ${r.nombre} · ${fmtKm(L.len)} km · ${st.sound === 'narr' ? 'narración ' + st.lang.toUpperCase() + ' (' + st.dens + ')' : 'música'} · ${st.mode}${SIM ? ' · SIMULACIÓN' : ''}`);
-  $('#now').innerHTML = `<h3>${st.sound === 'narr' ? 'Calentando motores' : 'Modo música'}</h3><p class="note">${st.sound === 'narr' ? 'La narración empieza un poco antes de llegar a cada lugar. Lleva la pantalla encendida: el navegador no da el GPS con el móvil bloqueado.' : 'Solo avisos de navegación sobre tu música.'}</p>`;
+  $('#now').innerHTML = `<h3>${st.sound === 'narr' ? 'Calentando motores' : 'Modo música'}</h3><p class="note">${st.sound === 'narr' ? 'La narración empieza un poco antes de llegar a cada lugar. ' + (NATIVE ? 'Puedes bloquear el móvil: el GPS y la narración siguen.' : 'Lleva la pantalla encendida: el navegador no da el GPS con el móvil bloqueado.') : 'Solo avisos de navegación sobre tu música.'}</p>`;
   $('#bPause').textContent = 'Pausa'; gpsLine('Buscando GPS…');
   drawMap(); say(T[st.lang].start);
   Geo.start(onPos);
@@ -236,6 +251,7 @@ function onPos(p) {
   if (!run.acquired && o.d > 50 && !run.r.gen) { const g = project(L, ll); if (g.d < 50) o = g; }
   run.dRoute = o.d;
   if (o.d <= 50) { if (!run.acquired) { run.acquired = true; log(`En la ruta (km ${fmtKm(o.s)})`); } if (o.s > run.s || run.s - o.s > 80) run.s = o.s; }
+  if (document.hidden) tick();
 }
 function tick() {
   if (!run || run.ended) return;
@@ -309,6 +325,7 @@ $('#bEnd').onclick = () => { $('#dlgTxt').textContent = '¿Terminar la salida?';
 $('#dlgNo').onclick = () => { $('#dlg').hidden = true; };
 $('#dlgYes').onclick = () => { $('#dlg').hidden = true; finish(false); };
 
+function alertBox(t) { $('#dlgTxt').textContent = t; $('#dlg').hidden = false; $('#dlgYes').hidden = true; $('#dlgNo').textContent = 'Vale'; $('#dlgNo').onclick = () => { $('#dlg').hidden = true; $('#dlgYes').hidden = false; $('#dlgNo').textContent = 'Seguir corriendo'; $('#dlgNo').onclick = () => { $('#dlg').hidden = true; }; }; }
 function finish(done) {
   if (!run || run.ended) return; run.ended = true; clearInterval(run.tick); Geo.stop();
   PL.onended = null; PL.pause(); try { speechSynthesis.cancel(); } catch (e) {}
@@ -325,7 +342,18 @@ function gpx() {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Zancada" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${n}</name></metadata>\n<trk><name>${n}</name><type>${st.mode === 'correr' ? 'running' : 'walking'}</type><trkseg>\n` +
     run.track.map(p => `<trkpt lat="${p[1].toFixed(6)}" lon="${p[0].toFixed(6)}"><time>${new Date(p[2]).toISOString()}</time></trkpt>`).join('\n') + `\n</trkseg></trk></gpx>\n`;
 }
-$('#bGpx').onclick = () => { if (!run) return; const b = new Blob([gpx()], { type: 'application/gpx+xml' }), a = document.createElement('a'); const d = new Date(); a.href = URL.createObjectURL(b); a.download = `zancada-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.gpx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); };
+$('#bGpx').onclick = async () => {
+  if (!run) return;
+  if (NATIVE) {
+    try {
+      const FS = window.Capacitor.registerPlugin('Filesystem'), SH = window.Capacitor.registerPlugin('Share');
+      const name = 'zancada-' + Date.now() + '.gpx';
+      const w = await FS.writeFile({ path: name, data: gpx(), directory: 'CACHE', encoding: 'utf8' });
+      await SH.share({ title: 'Salida Zancada (GPX)', files: [w.uri], dialogTitle: 'Guardar o compartir el GPX' });
+    } catch (e) { if (!/cancel/i.test(e.message || '')) alertBox('No se pudo compartir el GPX: ' + (e.message || e)); }
+    return;
+  }
+  const b = new Blob([gpx()], { type: 'application/gpx+xml' }), a = document.createElement('a'); const d = new Date(); a.href = URL.createObjectURL(b); a.download = `zancada-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.gpx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); };
 $('#bAgain').onclick = () => { run = null; show(1); };
 
 // ---------------------------------------------------------------- mapa (calles propias; fondo OSM opcional)
@@ -379,5 +407,5 @@ function ui() {
 }
 
 setup(); loadAll();
-if ('serviceWorker' in navigator && !SIM) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && !SIM && !NATIVE) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
