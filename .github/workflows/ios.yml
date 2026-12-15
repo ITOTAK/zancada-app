@@ -1,0 +1,36 @@
+name: iOS (TestFlight)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['mobile/**', 'app.js', 'app.css', 'index.html', 'router.js', 'data_vit.json', 'graph_vit.json', '.github/workflows/ios.yml']
+jobs:
+  build:
+    if: vars.IOS_READY == 'true'
+    runs-on: macos-latest
+    defaults: { run: { working-directory: mobile } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Xcode más reciente
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && xcodebuild -version
+      - name: Web de la app
+        run: |
+          rm -rf www && mkdir www
+          cd .. && cp -r index.html app.js app.css router.js data_vit.json graph_vit.json silence.m4a manifest.webmanifest icon-*.png vendor audio mobile/www/
+      - run: npm ci
+      - run: npx cap sync ios
+      - name: Clave de App Store Connect
+        run: |
+          mkdir -p $RUNNER_TEMP/keys
+          echo "${{ secrets.ASC_KEY_P8 }}" > $RUNNER_TEMP/keys/AuthKey.p8
+      - name: Archivar
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath $RUNNER_TEMP/Zancada.xcarchive archive DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION=0.1 -allowProvisioningUpdates -authenticationKeyPath $RUNNER_TEMP/keys/AuthKey.p8 -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}
+      - name: Subir a TestFlight
+        working-directory: mobile/ios/App
+        run: |
+          printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' '<plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string><key>signingStyle</key><string>automatic</string><key>teamID</key><string>${{ secrets.APPLE_TEAM_ID }}</string><key>manageAppVersionAndBuildNumber</key><false/></dict></plist>' > $RUNNER_TEMP/export.plist
+          xcodebuild -exportArchive -archivePath $RUNNER_TEMP/Zancada.xcarchive -exportPath $RUNNER_TEMP/out -exportOptionsPlist $RUNNER_TEMP/export.plist -allowProvisioningUpdates -authenticationKeyPath $RUNNER_TEMP/keys/AuthKey.p8 -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}
