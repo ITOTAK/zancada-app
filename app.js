@@ -18,12 +18,27 @@ const T = {
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const BG = NATIVE ? window.Capacitor.registerPlugin('BackgroundGeolocation') : null;
 const fromBG = l => ({ coords: { longitude: l.longitude, latitude: l.latitude, accuracy: l.accuracy, heading: l.bearing, speed: l.speed }, timestamp: l.time || Date.now() });
-const SIM = /sim/.test(location.hash), SIMK = SIM ? +(location.hash.match(/sim(\d+)/) || [0, 5])[1] : 1;
-const DEF = { tab: 'gen', mode: 'correr', unit: 'km', qty: 5, start: 'me', sound: 'narr', lang: 'es', dens: 'normal', turns: 'si', atajo: 'no' };
+let SIM = /sim/.test(location.hash), SIMK = SIM ? +(location.hash.match(/sim(\d+)/) || [0, 5])[1] : 1;
+const VERSION = '1.0.0';
+// Ciudades: calles, lugares y rutas van dentro de la app; los audios de Vitoria-Gasteiz también.
+// Los del resto se descargan al salir, solo los de la ruta elegida (AUDIO_REMOTE).
+const CITIES = [
+  { id: 'mad', nombre: 'Madrid', c: [-3.7038, 40.4168] },
+  { id: 'bcn', nombre: 'Barcelona', c: [2.1700, 41.3870] },
+  { id: 'lis', nombre: 'Lisboa', c: [-9.1393, 38.7223] },
+  { id: 'vit', nombre: 'Vitoria-Gasteiz', c: [-2.6727, 42.8467] }
+];
+const AUDIO_LOCAL = ['vit'], AUDIO_REMOTE = 'https://itotak.github.io/zancada-app/';
+const cityName = () => (CITIES.find(c => c.id === st.city) || CITIES[0]).nombre;
+// Plugins nativos: voz del sistema (Android WebView no tiene speechSynthesis) y botón atrás de Android
+const TTS = NATIVE ? window.Capacitor.registerPlugin('TextToSpeech') : null;
+const APP = NATIVE ? window.Capacitor.registerPlugin('App') : null;
+const DEF = { city: '', tab: 'gen', mode: 'correr', unit: 'km', qty: 5, start: 'me', sound: 'narr', lang: 'es', dens: 'normal', turns: 'si', atajo: 'no' };
 let st = Object.assign({}, DEF); try { Object.assign(st, JSON.parse(localStorage.getItem('zancada.st') || '{}')); } catch (e) {}
 st.route = null;
 const save = () => { try { const { route, ...x } = st; localStorage.setItem('zancada.st', JSON.stringify(x)); } catch (e) {} };
-let D = null, G = null, planners = {}, cur = [], blobs = {}, run = null, here = null;
+let D = null, G = null, planners = {}, cur = [], blobs = {}, run = null, here = null, cache = {};
+const audioUrl = f => NATIVE && !AUDIO_LOCAL.includes(st.city) ? AUDIO_REMOTE + f : f;
 
 // ---------------------------------------------------------------- GPS (real o simulado con #sim)
 const Geo = {
@@ -42,7 +57,7 @@ const Geo = {
   },
   stop() { if (this.nid != null) { BG.removeWatcher({ id: this.nid }).catch(() => {}); this.nid = null; } if (this.watchId != null) navigator.geolocation.clearWatch(this.watchId); this.watchId = null; clearInterval(this.simT); },
   once() {
-    if (SIM) return Promise.resolve({ coords: { longitude: -2.6731, latitude: 42.8467, accuracy: 8 }, timestamp: Date.now() });
+    if (SIM) { const s0 = D && D.starts[0] ? D.starts[0].ll : CITIES[0].c; return Promise.resolve({ coords: { longitude: s0[0], latitude: s0[1], accuracy: 8 }, timestamp: Date.now() }); }
     if (NATIVE) return new Promise((ok, ko) => {
       let id = null, best = null, done = false;
       const fin = (v, e) => { if (done) return; done = true; clearTimeout(t); if (id != null) BG.removeWatcher({ id }).catch(() => {}); v ? ok(v) : ko(e || { code: 2 }); };
@@ -62,13 +77,26 @@ function gpsLine(t, bad) { const g = $('#gpsLine'); if (g) { g.textContent = t; 
 
 // ---------------------------------------------------------------- carga
 function loadAll() {
-  $('#cards').innerHTML = '<p class="note">Cargando mapa de Vitoria-Gasteiz…</p>';
-  Promise.all([fetch('data_vit.json').then(r => r.json()), fetch('graph_vit.json').then(r => r.json())]).then(([d, g]) => {
-    D = d; G = new ZRouter.Graph(g);
-    for (const m of ['correr', 'caminar']) planners[m] = new ZRouter.Planner(G, D.places[m], D.zones);
+  const c = st.city; D = null; G = null; cur = []; st.route = null; $('#to2').disabled = true; $('#propLbl').textContent = ''; cityUI();
+  $('#cards').innerHTML = `<p class="note">Cargando mapa de ${esc(cityName())}…</p>`; $('#bPropose').disabled = true;
+  const got = cache[c] || Promise.all([fetch(`data_${c}.json`).then(r => r.json()), fetch(`graph_${c}.json`).then(r => r.json())]).then(([d, g]) => {
+    const G1 = new ZRouter.Graph(g), P1 = {};
+    for (const m of ['correr', 'caminar']) P1[m] = new ZRouter.Planner(G1, d.places[m], d.zones);
+    return { d, G: G1, P: P1 };
+  });
+  cache[c] = got;
+  return got.then(x => {
+    if (st.city !== c) return;
+    D = x.d; G = x.G; planners = x.P; $('#bPropose').disabled = false;
     $('#cards').innerHTML = ''; setupStarts(); qty(); if (st.tab === 'pop') cards();
-  }).catch(e => { console.error(e); $('#cards').innerHTML = '<p class="note">No se pudieron cargar los datos. Revisa la conexión y recarga.</p>'; });
+  }).catch(e => { console.error(e); cache[c] = null; $('#cards').innerHTML = '<p class="note">No se pudieron cargar los datos. Recarga la app.</p>'; });
 }
+function cityUI() {
+  segBtns('#citySeg', CITIES.map(c => [c.id, c.nombre]), st.city, v => { if (v === st.city) return; st.city = v; st.start = 'me'; save(); loadAll(); });
+  $('#stepLbl').textContent = cityName(); $('#bDemo').textContent = `¿No estás en ${cityName()}? Ver una demostración`;
+}
+// ciudad más cercana a un punto [lon, lat], si está a menos de 25 km de su centro
+function nearCity(ll) { let best = null, bd = 25000; for (const c of CITIES) { const d = hav(ll, c.c); if (d < bd) { bd = d; best = c.id; } } return best; }
 const short = n => { let x = String(n).split(/[:(/]/)[0].trim(); if (x.length > 26 && x.includes(' y ')) x = x.split(' y ')[0]; return x; };
 const keyD = () => st.unit === 'km' ? st.qty * 1000 : Math.round(st.qty * 60 * D.speed[st.mode] / 100) * 100;
 function segBtns(sel, items, val, fn) {
@@ -103,8 +131,10 @@ async function propose() {
     if (st.start === 'me') {
       b.textContent = 'Buscando tu posición…';
       const p = await Geo.once(); here = [p.coords.longitude, p.coords.latitude];
+      const nc = !SIM && nearCity(here);
+      if (nc && nc !== st.city) { st.city = nc; save(); b.textContent = 'Cargando ' + cityName() + '…'; await loadAll(); if (!D) return; }
       const n = G.snap(here[1], here[0]); const dn = n < 0 ? 1e9 : hav(here, [G.lon[n], G.lat[n]]);
-      if (dn > 300) { $('#cards').innerHTML = `<p class="note">Estás fuera de la zona cargada (Vitoria-Gasteiz). Elige una de las salidas de la lista para ver las rutas.</p>`; $('#propLbl').textContent = ''; return; }
+      if (dn > 300) { $('#cards').innerHTML = `<p class="note">Estás fuera de la zona disponible de ${esc(cityName())}. Elige otra ciudad arriba, una de las salidas de la lista o mira cómo funciona con una salida de demostración.</p><button class="go ghost" id="bDemo2">Ver demostración</button>`; $('#bDemo2').onclick = demo; $('#propLbl').textContent = ''; return; }
       s0 = { ll: here, nombre: 'tu posición' };
     } else { const x = D.starts.find(z => z.id === st.start); s0 = { ll: x.ll, nombre: x.nombre }; }
     b.textContent = 'Calculando recorridos…'; await new Promise(r => setTimeout(r, 30));
@@ -143,13 +173,19 @@ function cards() {
   $('#cards').innerHTML = cur.map(r => {
     const f = miniProj(r.line, 84, 8), n = r.pois.filter(p => p.audio).length, places = r.pois.slice(0, 5).map(p => short(p.nombre)).join(' · ');
     let far = ''; if (!r.gen && here) { const d = hav(here, r.line[0]); far = d > 200 ? ` · salida a ${d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(d) + ' m'}` : ''; }
-    return `<button class="rc" data-id="${esc(r.id)}" aria-pressed="${st.route === r.id}"><svg viewBox="0 0 84 84" aria-hidden="true"><path d="${pathD(f, r.line)}" fill="none" stroke="#ff4f1f" stroke-width="3" stroke-linejoin="round"/><circle cx="${f(r.line[0])[0]}" cy="${f(r.line[0])[1]}" r="4" fill="#0b6fb8"/></svg><span><h3>${esc(r.nombre)}</h3><p><span class="tag">${String(r.km).replace('.', ',')} km</span>${esc(r.forma)}${r.atajo ? ' · con atajo' : ''} · ${r.pois.length} lugares${far}</p><p>${n ? n + ' con narración' : 'Sin narración todavía'}${r.gen && r.runner ? ` · ${r.runner} % por zonas de corredores` : ''}</p><p class="note">${esc(places)}</p></span></button>`;
+    return `<button class="rc" data-id="${esc(r.id)}" aria-pressed="${st.route === r.id}"><svg viewBox="0 0 84 84" aria-hidden="true"><path d="${pathD(f, r.line)}" fill="none" stroke="#1f9bd1" stroke-width="3" stroke-linejoin="round"/><circle cx="${f(r.line[0])[0]}" cy="${f(r.line[0])[1]}" r="4" fill="#0f3d2e"/></svg><span><h3>${esc(r.nombre)}</h3><p><span class="tag">${String(r.km).replace('.', ',')} km</span>${esc(r.forma)}${r.atajo ? ' · con atajo' : ''} · ${r.pois.length} lugares${far}</p><p>${n ? n + ' con narración' : 'Sin narración todavía'}${r.gen && r.runner ? ` · ${r.runner} % por zonas de corredores` : ''}</p><p class="note">${esc(places)}</p></span></button>`;
   }).join('');
   $$('.rc').forEach(b => b.onclick = () => { st.route = b.dataset.id; cards(); $('#to2').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
   $('#to2').disabled = !cur.some(r => r.id === st.route);
 }
 const route = () => cur.find(r => r.id === st.route);
-function show(n) { $$('.scr').forEach((s, i) => s.classList.toggle('on', i === n - 1)); $('#stepLbl').textContent = ['Vitoria-Gasteiz', 'Modo', 'En marcha', 'Resumen'][n - 1]; window.scrollTo(0, 0); }
+function show(n) { $$('.scr').forEach((s, i) => s.classList.toggle('on', i === n - 1)); $('#stepLbl').textContent = [cityName(), 'Modo', 'En marcha', 'Resumen'][n - 1]; window.scrollTo(0, 0); }
+function demo() {
+  SIM = true; SIMK = 5; document.body.classList.add('demo'); $('#demoNote').hidden = false;
+  if (st.tab !== 'gen') $('#tabs button[data-v=gen]').click();
+  st.start = 'me'; setupStarts(); propose();
+}
+$('#bDemo').onclick = demo;
 $('#to2').onclick = () => { const r = route(); if (!r) return; $('#atajoBox').hidden = !r.atajo; show(2); };
 $('#back1').onclick = () => show(1);
 
@@ -163,14 +199,14 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 $('#to3').onclick = async () => {
   // desbloqueo de audio y voz en iOS: tiene que ocurrir dentro del toque
   try { PL.src = SILENT; PL.play().catch(() => {}); } catch (e) {}
-  try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {}
+  try { if (!NATIVE && window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {}
   if (!NATIVE) keepAwake();
   const r = route(), files = [];
   if (st.sound === 'narr') for (const p of r.pois) if (p.audio && p.audio[st.lang]) for (const v of Object.values(p.audio[st.lang])) for (const x of Object.values(v)) files.push(x.f);
   const uniq = [...new Set(files)].filter(f => !blobs[f]); let done = 0, fail = 0; $('#to3').disabled = true;
-  await Promise.all(Array.from({ length: 4 }, async () => { while (uniq.length) { const f = uniq.shift(); try { const res = await fetch(f); if (!res.ok) throw 0; blobs[f] = await res.blob(); } catch (e) { fail++; } done++; $('#pkgBar').style.width = (done / (done + uniq.length) * 100) + '%'; $('#pkgNote').textContent = `Guardando audios: ${done} de ${done + uniq.length}`; } }));
+  await Promise.all(Array.from({ length: 4 }, async () => { while (uniq.length) { const f = uniq.shift(); try { const res = await fetch(audioUrl(f)); if (!res.ok) throw 0; blobs[f] = await res.blob(); } catch (e) { fail++; } done++; $('#pkgBar').style.width = (done / (done + uniq.length) * 100) + '%'; $('#pkgNote').textContent = `Guardando audios: ${done} de ${done + uniq.length}`; } }));
   $('#pkgBar').style.width = '100%'; $('#pkgNote').textContent = fail ? `Faltan ${fail} audios (sin conexión): esos lugares mostrarán el texto.` : 'Audios guardados. La salida funciona sin conexión.'; $('#to3').disabled = false;
-  try { speechSynthesis.cancel(); } catch (e) {}
+  if (!NATIVE) try { speechSynthesis.cancel(); } catch (e) {}
   show(3); start();
 };
 
@@ -215,18 +251,23 @@ function start() {
 function log(x) { const line = `${fmtT(run ? run.t : 0)}  ${x}`; if (run) run.logs.push(line); const li = document.createElement('li'); li.textContent = line; $('#log').prepend(li); }
 function say(text, warn) {
   const b = $('#banner'); b.textContent = text; b.className = 'banner on' + (warn ? ' warn' : ''); clearTimeout(say.t); say.t = setTimeout(() => b.className = 'banner', 5000);
+  const lang = st.lang === 'es' ? 'es-ES' : 'en-GB';
+  const paused = run && run.playing && !PL.paused; if (paused) PL.pause();
+  const resume = () => { if (paused && run && run.playing && !run.paused && !run.isOff) PL.play().catch(() => {}); };
+  if (NATIVE) { TTS.speak({ text, lang, rate: 1.0, category: 'playback', queueStrategy: 1 }).catch(e => log('Voz no disponible: ' + (e.message || e))).finally(resume); return; }
   try {
-    if (!window.speechSynthesis) return;
-    const u = new SpeechSynthesisUtterance(text); u.lang = st.lang === 'es' ? 'es-ES' : 'en-GB'; u.rate = 1.05;
-    if (run && run.playing && !PL.paused) { PL.pause(); u.onend = u.onerror = () => { if (run && run.playing && !run.paused && !run.isOff) PL.play().catch(() => {}); }; }
+    if (!window.speechSynthesis) { resume(); return; }
+    const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.rate = 1.05;
+    u.onend = u.onerror = resume;
     speechSynthesis.speak(u);
-  } catch (e) {}
+  } catch (e) { resume(); }
 }
+const hush = () => { try { NATIVE ? TTS.stop().catch(() => {}) : speechSynthesis.cancel(); } catch (e) {} };
 function onPos(p) {
   if (!run || run.ended) return;
   const c = p.coords, ll = [c.longitude, c.latitude], acc = c.accuracy || 99, ts = p.timestamp || Date.now();
   run.acc = acc; run.ll = ll; run.lastFixAt = Date.now();
-  gpsLine(acc > P.maxAcc ? `GPS débil (±${Math.round(acc)} m). Espera a cielo abierto.` : `GPS ±${Math.round(acc)} m${wake ? ' · pantalla siempre encendida' : ''}`, acc > P.maxAcc);
+  if (SIM) { gpsLine('Demostración: GPS simulado a velocidad ×' + SIMK); } else gpsLine(acc > P.maxAcc ? `GPS débil (±${Math.round(acc)} m). Espera a cielo abierto.` : `GPS ±${Math.round(acc)} m${wake ? ' · pantalla siempre encendida' : ''}`, acc > P.maxAcc);
   moveMe(ll);
   if (acc > P.maxAcc) return;
   if (!run.fix) { run.fix = true; log(`GPS listo (±${Math.round(acc)} m)`); }
@@ -257,6 +298,7 @@ function tick() {
   if (!run || run.ended) return;
   const now = Date.now(), dt = (now - run.wall) / 1000 * SIMK; run.wall = now;
   if (!run.paused && run.fix) { run.t += dt; step(dt); }
+  if (!SIM && run.track.length > 1 && now - (run.savedAt || 0) > 15000) { run.savedAt = now; try { localStorage.setItem('zancada.live', JSON.stringify({ nombre: run.r.nombre, mode: st.mode, m: Math.round(run.dist), s: Math.round(run.t), at: now, track: run.track })); } catch (e) {} }
   if (run.lastFixAt && now - run.lastFixAt > 15000 && !SIM) gpsLine('Sin datos del GPS desde hace ' + Math.round((now - run.lastFixAt) / 1000) + ' s', true);
   ui();
 }
@@ -312,7 +354,7 @@ function play(p) {
   PL.onended = () => end(); PL.onerror = null;
   if (PL._u) { URL.revokeObjectURL(PL._u); PL._u = null; }
   const fallback = why => { log(why + ': se muestra el texto'); clearTimeout(run.fb); run.fb = setTimeout(end, Math.min(12000, x.s * 1000)); };
-  if (blobs[x.f]) { PL._u = URL.createObjectURL(blobs[x.f]); PL.src = PL._u; } else PL.src = x.f;
+  if (blobs[x.f]) { PL._u = URL.createObjectURL(blobs[x.f]); PL.src = PL._u; } else PL.src = audioUrl(x.f);
   PL.onerror = () => fallback('Audio no disponible');
   PL.play().catch(() => fallback('El navegador bloqueó el audio'));
 }
@@ -328,36 +370,37 @@ $('#dlgYes').onclick = () => { $('#dlg').hidden = true; finish(false); };
 function alertBox(t) { $('#dlgTxt').textContent = t; $('#dlg').hidden = false; $('#dlgYes').hidden = true; $('#dlgNo').textContent = 'Vale'; $('#dlgNo').onclick = () => { $('#dlg').hidden = true; $('#dlgYes').hidden = false; $('#dlgNo').textContent = 'Seguir corriendo'; $('#dlgNo').onclick = () => { $('#dlg').hidden = true; }; }; }
 function finish(done) {
   if (!run || run.ended) return; run.ended = true; clearInterval(run.tick); Geo.stop();
-  PL.onended = null; PL.pause(); try { speechSynthesis.cancel(); } catch (e) {}
+  PL.onended = null; PL.pause(); hush(); liveClear();
   if (done) say(T[st.lang].end);
   try { wake && wake.release(); } catch (e) {} wake = null;
   $('#sumTitle').textContent = done ? 'Salida completada' : 'Salida terminada';
   $('#rT').textContent = fmtT(run.t); $('#rD').textContent = fmtKm(run.dist); $('#rP').textContent = fmtP(run.t, run.dist);
   $('#heard').innerHTML = run.r.pois.map(p => { const h = run.heard.find(x => x.p.id === p.id); if (h) return `<li><b>${esc(p.nombre)}</b><small>Escuchado · versión ${h.ver}</small><details><summary>Texto</summary><p>${esc(h.x.t)}</p></details></li>`; return `<li class="no"><b>${esc(p.nombre)}</b><small>${p.audio ? (st.sound === 'music' ? 'Modo música' : 'No escuchado') : 'Sin narración todavía'}</small></li>`; }).join('');
-  try { const H = JSON.parse(localStorage.getItem('zancada.hist') || '[]'); H.unshift({ fecha: new Date().toISOString(), ruta: run.r.nombre, m: Math.round(run.dist), s: Math.round(run.t) }); localStorage.setItem('zancada.hist', JSON.stringify(H.slice(0, 30))); } catch (e) {}
+  if (!SIM) try { const H = JSON.parse(localStorage.getItem('zancada.hist') || '[]'); H.unshift({ fecha: new Date().toISOString(), ruta: run.r.nombre, m: Math.round(run.dist), s: Math.round(run.t) }); localStorage.setItem('zancada.hist', JSON.stringify(H.slice(0, 30))); } catch (e) {}
   show(4); drawSummary();
 }
-function gpx() {
-  const n = esc(run.r.nombre);
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Zancada" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${n}</name></metadata>\n<trk><name>${n}</name><type>${st.mode === 'correr' ? 'running' : 'walking'}</type><trkseg>\n` +
-    run.track.map(p => `<trkpt lat="${p[1].toFixed(6)}" lon="${p[0].toFixed(6)}"><time>${new Date(p[2]).toISOString()}</time></trkpt>`).join('\n') + `\n</trkseg></trk></gpx>\n`;
+function gpx(R0 = { nombre: run.r.nombre, mode: st.mode, track: run.track }) {
+  const n = esc(R0.nombre);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Zancada" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${n}</name><desc>Ruta generada por Zancada con datos de © OpenStreetMap contributors (ODbL)</desc><copyright author="OpenStreetMap contributors"><license>https://opendatacommons.org/licenses/odbl/</license></copyright></metadata>\n<trk><name>${n}</name><type>${R0.mode === 'correr' ? 'running' : 'walking'}</type><trkseg>\n` +
+    R0.track.map(p => `<trkpt lat="${p[1].toFixed(6)}" lon="${p[0].toFixed(6)}"><time>${new Date(p[2]).toISOString()}</time></trkpt>`).join('\n') + `\n</trkseg></trk></gpx>\n`;
 }
-$('#bGpx').onclick = async () => {
-  if (!run) return;
+async function saveGpx(text) {
+  const d = new Date(), name = `zancada-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.gpx`;
   if (NATIVE) {
     try {
       const FS = window.Capacitor.registerPlugin('Filesystem'), SH = window.Capacitor.registerPlugin('Share');
-      const name = 'zancada-' + Date.now() + '.gpx';
-      const w = await FS.writeFile({ path: name, data: gpx(), directory: 'CACHE', encoding: 'utf8' });
+      const w = await FS.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
       await SH.share({ title: 'Salida Zancada (GPX)', files: [w.uri], dialogTitle: 'Guardar o compartir el GPX' });
     } catch (e) { if (!/cancel/i.test(e.message || '')) alertBox('No se pudo compartir el GPX: ' + (e.message || e)); }
     return;
   }
-  const b = new Blob([gpx()], { type: 'application/gpx+xml' }), a = document.createElement('a'); const d = new Date(); a.href = URL.createObjectURL(b); a.download = `zancada-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.gpx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); };
+  const b = new Blob([text], { type: 'application/gpx+xml' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+$('#bGpx').onclick = () => { if (run) saveGpx(gpx()); };
 $('#bAgain').onclick = () => { run = null; show(1); };
 
 // ---------------------------------------------------------------- mapa (calles propias; fondo OSM opcional)
-let follow = true, tiles = null;
+let follow = true;
 function streetLayers(bounds) {
   const b = bounds.pad(0.25), S = b.getSouth(), N = b.getNorth(), W = b.getWest(), E = b.getEast(), major = [], minor = [], green = [];
   for (const e of G.E) {
@@ -369,22 +412,20 @@ function streetLayers(bounds) {
   const dark = matchMedia('(prefers-color-scheme: dark)').matches;
   return [L.polyline(green, { color: dark ? '#2f5532' : '#9fcf92', weight: 2, interactive: false }), L.polyline(minor, { color: dark ? '#3a4048' : '#c9ccc4', weight: 3, interactive: false }), L.polyline(major, { color: dark ? '#4b525c' : '#b3b7ad', weight: 5, interactive: false })];
 }
-const TileBtn = L.Control.extend({ onAdd() { const b = L.DomUtil.create('button', ''); b.textContent = 'Fondo OSM'; b.style.cssText = 'min-height:36px;padding:4px 10px;border-radius:8px;border:1px solid #0003;background:#fff;color:#111;font:600 13px system-ui'; L.DomEvent.disableClickPropagation(b); b.onclick = () => { if (tiles) { map.removeLayer(tiles); tiles = null; b.textContent = 'Fondo OSM'; } else { tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map); tiles.bringToBack(); b.textContent = 'Quitar fondo'; } }; return b; } });
 let meMk = null, trailL = null;
 function drawMap() {
-  if (map) { map.remove(); map = null; tiles = null; }
+  if (map) { map.remove(); map = null; }
   const r = run.r, lines = [r.line].concat(r.atajo ? [r.atajo] : []);
   map = L.map('map', { zoomControl: false, attributionControl: true, preferCanvas: true });
   map.attributionControl.setPrefix(false).addAttribution('© OpenStreetMap contributors · Overture Maps');
   const bounds = L.latLngBounds(lines.flat().map(p => [p[1], p[0]]));
   streetLayers(bounds).forEach(l => l.addTo(map));
   if (r.atajo) L.polyline(r.atajo.map(p => [p[1], p[0]]), { color: '#888', weight: 3, dashArray: '6 6' }).addTo(map);
-  L.polyline(run.L.pts.map(p => [p.ll[1], p.ll[0]]), { color: '#ff4f1f', weight: 6, opacity: .9 }).addTo(map);
-  trailL = L.polyline([], { color: '#0b6fb8', weight: 4 }).addTo(map);
+  L.polyline(run.L.pts.map(p => [p.ll[1], p.ll[0]]), { color: '#1f9bd1', weight: 6, opacity: .9 }).addTo(map);
+  trailL = L.polyline([], { color: '#13805a', weight: 4 }).addTo(map);
   r.pois.forEach((p, i) => L.marker([p.ll[1], p.ll[0]], { icon: L.divIcon({ className: '', html: `<div class="pin${p.audio ? '' : ' mute'}" id="pin-${esc(p.id)}">${i + 1}</div>`, iconSize: [24, 24], iconAnchor: [12, 12] }), title: p.nombre }).addTo(map));
   const s0 = run.L.pts[0].ll; L.circleMarker([s0[1], s0[0]], { radius: 7, color: '#fff', weight: 2, fillColor: '#14151a', fillOpacity: 1 }).bindTooltip('Salida').addTo(map);
   meMk = L.marker([s0[1], s0[0]], { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), zIndexOffset: 1000, opacity: 0 }).addTo(map);
-  new TileBtn({ position: 'topright' }).addTo(map);
   map.fitBounds(bounds, { padding: [20, 20] });
   follow = true; map.on('dragstart', () => { follow = false; });
   setTimeout(() => map.invalidateSize(), 100);
@@ -396,7 +437,7 @@ function drawSummary() {
   m2.attributionControl.setPrefix(false).addAttribution('© OpenStreetMap contributors · Overture Maps');
   const pts = run.track.map(p => [p[1], p[0]]), rl = run.L.pts.map(p => [p.ll[1], p.ll[0]]);
   const b = L.latLngBounds(rl.concat(pts)); streetLayers(b).forEach(l => l.addTo(m2));
-  L.polyline(rl, { color: '#ff4f1f', weight: 4, opacity: .5 }).addTo(m2); if (pts.length) L.polyline(pts, { color: '#0b6fb8', weight: 4 }).addTo(m2);
+  L.polyline(rl, { color: '#1f9bd1', weight: 4, opacity: .5 }).addTo(m2); if (pts.length) L.polyline(pts, { color: '#13805a', weight: 4 }).addTo(m2);
   m2.fitBounds(b, { padding: [16, 16] }); setTimeout(() => m2.invalidateSize(), 100);
   $('#bAgain').onclick = () => { m2.remove(); run = null; show(1); };
 }
@@ -406,6 +447,38 @@ function ui() {
   $('#stP').textContent = run.vnow > 0.5 ? fmtT(1000 / run.vnow) : '–'; $('#stA').textContent = fmtP(run.t, run.dist);
 }
 
-setup(); loadAll();
+// ---------------------------------------------------------------- recuperar una salida que se cortó (app cerrada por el sistema o sin batería)
+function liveClear() { try { localStorage.removeItem('zancada.live'); } catch (e) {} }
+function recover() {
+  let x = null; try { x = JSON.parse(localStorage.getItem('zancada.live') || 'null'); } catch (e) {}
+  if (!x || !x.track || x.track.length < 2) return liveClear();
+  if (Date.now() - x.at > 48 * 3600e3) return liveClear();
+  $('#dlgTxt').textContent = `Tu última salida («${x.nombre}», ${fmtKm(x.m)} km en ${fmtT(x.s)}) se cortó antes de terminar. ¿Quieres guardar el GPX?`;
+  $('#dlg').hidden = false; $('#dlgYes').textContent = 'Guardar GPX'; $('#dlgNo').textContent = 'Descartar';
+  const reset = () => { $('#dlg').hidden = true; $('#dlgYes').textContent = 'Terminar'; $('#dlgNo').textContent = 'Seguir corriendo'; $('#dlgNo').onclick = () => { $('#dlg').hidden = true; }; $('#dlgYes').onclick = () => { $('#dlg').hidden = true; finish(false); }; };
+  $('#dlgNo').onclick = () => { liveClear(); reset(); };
+  $('#dlgYes').onclick = async () => { reset(); await saveGpx(gpx(x)); try { const H = JSON.parse(localStorage.getItem('zancada.hist') || '[]'); H.unshift({ fecha: new Date(x.at).toISOString(), ruta: x.nombre, m: x.m, s: x.s }); localStorage.setItem('zancada.hist', JSON.stringify(H.slice(0, 30))); } catch (e) {} liveClear(); };
+}
+// ---------------------------------------------------------------- botón atrás de Android: nunca cierra una salida en marcha
+if (NATIVE) APP.addListener('backButton', () => {
+  if (!$('#about').hidden) { $('#about').hidden = true; return; }
+  if (!$('#dlg').hidden) { $('#dlgNo').click(); return; }
+  const n = $$('.scr').findIndex(s => s.classList.contains('on')) + 1;
+  if (n === 2) show(1);
+  else if (n === 3) $('#bEnd').click();
+  else if (n === 4) $('#bAgain').click();
+  else APP.minimizeApp().catch(() => {});
+});
+// ---------------------------------------------------------------- acerca de, privacidad y créditos
+$('#bAbout').onclick = () => { $('#about').hidden = false; $('#about').scrollTop = 0; };
+$('#privLink').onclick = e => { e.preventDefault(); const f = $('#privFrame'); if (!f.src) f.src = 'privacidad.html'; f.hidden = !f.hidden; };
+$('#aboutClose').onclick = () => { $('#about').hidden = true; };
+$('#ver').textContent = VERSION;
+$('#bForget').onclick = () => { try { localStorage.removeItem('zancada.hist'); localStorage.removeItem('zancada.st'); liveClear(); } catch (e) {} $('#bForget').textContent = 'Datos borrados'; $('#bForget').disabled = true; };
+if (NATIVE) $$('#about a[href^="http"]').forEach(a => a.onclick = e => { e.preventDefault(); window.open(a.href, '_system'); });
+
+// la primera vez, Madrid; al pulsar «Mi posición» la app cambia sola a la ciudad donde estés
+if (!CITIES.some(c => c.id === st.city)) st.city = CITIES[0].id;
+setup(); loadAll(); recover();
 if ('serviceWorker' in navigator && !SIM && !NATIVE) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

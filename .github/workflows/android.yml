@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['mobile/**', 'app.js', 'app.css', 'index.html', 'router.js', 'data_vit.json', 'graph_vit.json', '.github/workflows/android.yml']
+    paths: ['mobile/**', 'app.js', 'app.css', 'index.html', 'router.js', 'data_*.json', 'graph_*.json', '.github/workflows/android.yml']
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,7 +17,9 @@ jobs:
       - name: Web de la app
         run: |
           rm -rf www && mkdir www
-          cd .. && cp -r index.html app.js app.css router.js data_vit.json graph_vit.json silence.m4a manifest.webmanifest icon-*.png vendor audio mobile/www/
+          cd .. && cp -r index.html privacidad.html app.js app.css router.js data_*.json graph_*.json silence.m4a manifest.webmanifest icon-*.png vendor mobile/www/
+          # audios: solo Vitoria-Gasteiz va dentro de la app; el resto se descarga al salir (solo los de la ruta)
+          mkdir -p mobile/www/audio && cp audio/VIT-* mobile/www/audio/
       - run: npm ci
       - run: npx cap sync android
       - name: Firma

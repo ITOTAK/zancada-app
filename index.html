@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title>Zancada</title>
-<meta name="theme-color" content="#ff4f1f">
+<meta name="theme-color" content="#0f3d2e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -17,17 +17,20 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header class="bar"><span class="logo">zancada<i>.</i></span><span class="step" id="stepLbl">Vitoria-Gasteiz</span></header>
+<header class="bar"><span class="logo">zancada<i>.</i></span><span class="step" id="stepLbl"></span><button class="info" id="bAbout" aria-label="Acerca de, privacidad y créditos">i</button></header>
 
 <main>
 <section class="scr on" id="s1">
+  <p class="demo-note" id="demoNote" hidden>Modo demostración: el GPS está simulado y la salida avanza sola a velocidad ×5.</p>
   <div class="seg tabs" id="tabs"><button data-v="gen" aria-pressed="true">A tu medida</button><button data-v="pop" aria-pressed="false">Populares</button></div>
+  <div><p class="lbl">Ciudad</p><div class="seg grid2" id="citySeg"></div></div>
   <div><p class="lbl">Actividad</p><div class="seg" id="actSeg"><button data-v="correr" aria-pressed="true">Correr</button><button data-v="caminar" aria-pressed="false">Caminar</button></div></div>
   <div id="genBox" class="col">
     <div><p class="lbl">Medida</p><div class="seg" id="unitSeg"><button data-v="km" aria-pressed="true">Kilómetros</button><button data-v="min" aria-pressed="false">Tiempo</button></div></div>
     <div><div class="seg" id="qtySeg"></div><p class="note" id="qtyNote"></p></div>
     <div><p class="lbl">Salida</p><div class="seg grid2" id="startSeg"></div><p class="note" id="gpsNote"></p></div>
     <button class="go" id="bPropose">Proponer recorridos</button>
+    <button class="linkbtn" id="bDemo">Ver una demostración</button>
   </div>
   <div id="popBox" class="col" hidden>
     <p class="note">Recorridos fijos preparados por el equipo de rutas. Ve hasta la salida y pulsa «Salir»: la app te sigue desde el punto del recorrido en el que estés.</p>
@@ -75,6 +78,34 @@
 </main>
 
 <div class="dlg" id="dlg" hidden><div><p id="dlgTxt"></p><div class="ctrl two"><button id="dlgNo">Seguir corriendo</button><button class="main" id="dlgYes">Terminar</button></div></div></div>
+
+<div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutTtl"><div>
+  <h2 id="aboutTtl">Zancada</h2>
+  <p>Corre o camina por la ciudad pasando por sus lugares más turísticos, con curiosidades por audio al pasar cerca. Versión <span id="ver"></span>.</p>
+  <h3>Tu privacidad</h3>
+  <ul>
+    <li>Tu ubicación se usa solo en este móvil para calcular las rutas, seguirte y lanzar la narración. No se envía a ningún servidor.</li>
+    <li>No hay cuentas, publicidad ni analítica.</li>
+    <li>En Madrid, Barcelona y Lisboa, los audios de la ruta se descargan de nuestra web al salir: el servidor ve la IP del móvil, no tu ubicación.</li>
+    <li>El historial de salidas y tus ajustes se guardan solo en este móvil. Puedes borrarlos aquí.</li>
+    <li>Con la salida en marcha, la app sigue usando el GPS con la pantalla bloqueada para avisarte de giros y lugares. Al terminar, deja de usarlo.</li>
+  </ul>
+  <p><a href="privacidad.html" id="privLink">Política de privacidad completa</a></p>
+  <iframe id="privFrame" title="Política de privacidad" hidden style="width:100%;height:60vh;border:1px solid var(--line);border-radius:12px;background:#fff"></iframe>
+  <button class="go ghost" id="bForget">Borrar mis datos de este móvil</button>
+  <h3>Seguridad</h3>
+  <p>Mira siempre el tráfico y respeta los semáforos: la app propone calles transitables, pero tú decides por dónde cruzar. Lleva el volumen a un nivel que te deje oír lo que pasa a tu alrededor.</p>
+  <h3>Créditos y licencias de datos</h3>
+  <ul>
+    <li>Mapas y calles: datos de © colaboradores de OpenStreetMap, disponibles bajo la Open Database License (ODbL), vía Overture Maps. <a href="https://www.openstreetmap.org/copyright">openstreetmap.org/copyright</a></li>
+    <li>Datos de lugares: Wikidata (CC0).</li>
+    <li>Las curiosidades son textos originales de Zancada, escritos y verificados a partir de varias fuentes, entre ellas Wikipedia, oficinas de turismo y bibliotecas digitales.</li>
+    <li>Voces de la narración: modelo Kokoro-82M (licencia Apache 2.0).</li>
+    <li>Software: Leaflet 1.9.4 (BSD-2-Clause, © Vladimir Agafonkin, CloudMade), Capacitor y sus plugins (MIT).</li>
+  </ul>
+  <p>Contacto: <a href="mailto:zancadarun@gmail.com">zancadarun@gmail.com</a></p>
+  <button class="go" id="aboutClose">Cerrar</button>
+</div></div>
 
 <script src="vendor/leaflet.js"></script>
 <script src="router.js"></script>
