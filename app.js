@@ -22,14 +22,19 @@ let SIM = /sim/.test(location.hash), SIMK = SIM ? +(location.hash.match(/sim(\d+
 const VERSION = '1.0.0';
 // Ciudades: calles, lugares y rutas van dentro de la app; los audios de Vitoria-Gasteiz también.
 // Los del resto se descargan al salir, solo los de la ruta elegida (AUDIO_REMOTE).
+// Las 4 ciudades de la app llevan calles y datos dentro. Las demás (ciudades.json, generado por build_es.py)
+// se descargan al elegirlas y solo se muestran cuando son publicables (lista: true); #todas las enseña para probar.
 const CITIES = [
-  { id: 'mad', nombre: 'Madrid', c: [-3.7038, 40.4168] },
-  { id: 'bcn', nombre: 'Barcelona', c: [2.1700, 41.3870] },
-  { id: 'lis', nombre: 'Lisboa', c: [-9.1393, 38.7223] },
-  { id: 'vit', nombre: 'Vitoria-Gasteiz', c: [-2.6727, 42.8467] }
+  { id: 'mad', nombre: 'Madrid', c: [-3.7038, 40.4168], dentro: true },
+  { id: 'bcn', nombre: 'Barcelona', c: [2.1700, 41.3870], dentro: true },
+  { id: 'lis', nombre: 'Lisboa', c: [-9.1393, 38.7223], dentro: true },
+  { id: 'vit', nombre: 'Vitoria-Gasteiz', c: [-2.6727, 42.8467], dentro: true }
 ];
+const ALL = /todas/.test(location.hash);
 const AUDIO_LOCAL = ['vit'], AUDIO_REMOTE = 'https://itotak.github.io/zancada-app/';
-const cityName = () => (CITIES.find(c => c.id === st.city) || CITIES[0]).nombre;
+const cityOf = id => CITIES.find(c => c.id === id);
+const dataUrl = f => NATIVE && !(cityOf(st.city) || {}).dentro ? AUDIO_REMOTE + f : f;
+const cityName = () => (cityOf(st.city) || CITIES[0]).nombre;
 // Plugins nativos: voz del sistema (Android WebView no tiene speechSynthesis) y botón atrás de Android
 const TTS = NATIVE ? window.Capacitor.registerPlugin('TextToSpeech') : null;
 const APP = NATIVE ? window.Capacitor.registerPlugin('App') : null;
@@ -79,7 +84,7 @@ function gpsLine(t, bad) { const g = $('#gpsLine'); if (g) { g.textContent = t; 
 function loadAll() {
   const c = st.city; D = null; G = null; cur = []; st.route = null; $('#to2').disabled = true; $('#propLbl').textContent = ''; cityUI();
   $('#cards').innerHTML = `<p class="note">Cargando mapa de ${esc(cityName())}…</p>`; $('#bPropose').disabled = true;
-  const got = cache[c] || Promise.all([fetch(`data_${c}.json`).then(r => r.json()), fetch(`graph_${c}.json`).then(r => r.json())]).then(([d, g]) => {
+  const got = cache[c] || Promise.all([fetch(dataUrl(`data_${c}.json`)).then(r => r.json()), fetch(dataUrl(`graph_${c}.json`)).then(r => r.json())]).then(([d, g]) => {
     const G1 = new ZRouter.Graph(g), P1 = {};
     for (const m of ['correr', 'caminar']) P1[m] = new ZRouter.Planner(G1, d.places[m], d.zones);
     return { d, G: G1, P: P1 };
@@ -92,11 +97,13 @@ function loadAll() {
   }).catch(e => { console.error(e); cache[c] = null; $('#cards').innerHTML = '<p class="note">No se pudieron cargar los datos. Recarga la app.</p>'; });
 }
 function cityUI() {
-  segBtns('#citySeg', CITIES.map(c => [c.id, c.nombre]), st.city, v => { if (v === st.city) return; st.city = v; st.start = 'me'; save(); loadAll(); });
+  const vis = CITIES.filter(c => c.dentro || c.lista || ALL || c.id === st.city).slice().sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
+  const sel = $('#citySel'); sel.innerHTML = vis.map(c => `<option value="${esc(c.id)}"${c.id === st.city ? ' selected' : ''}>${esc(c.nombre + (c.dentro || c.lista ? '' : ' (prueba)'))}</option>`).join('');
+  sel.onchange = () => { if (sel.value === st.city) return; st.city = sel.value; st.start = 'me'; save(); loadAll(); };
   $('#stepLbl').textContent = cityName(); $('#bDemo').textContent = `¿No estás en ${cityName()}? Ver una demostración`;
 }
 // ciudad más cercana a un punto [lon, lat], si está a menos de 25 km de su centro
-function nearCity(ll) { let best = null, bd = 25000; for (const c of CITIES) { const d = hav(ll, c.c); if (d < bd) { bd = d; best = c.id; } } return best; }
+function nearCity(ll) { let best = null, bd = 25000; for (const c of CITIES.filter(x => x.dentro || x.lista || ALL)) { const d = hav(ll, c.c); if (d < bd) { bd = d; best = c.id; } } return best; }
 const short = n => { let x = String(n).split(/[:(/]/)[0].trim(); if (x.length > 26 && x.includes(' y ')) x = x.split(' y ')[0]; return x; };
 const keyD = () => st.unit === 'km' ? st.qty * 1000 : Math.round(st.qty * 60 * D.speed[st.mode] / 100) * 100;
 function segBtns(sel, items, val, fn) {
@@ -478,7 +485,11 @@ $('#bForget').onclick = () => { try { localStorage.removeItem('zancada.hist'); l
 if (NATIVE) $$('#about a[href^="http"]').forEach(a => a.onclick = e => { e.preventDefault(); window.open(a.href, '_system'); });
 
 // la primera vez, Madrid; al pulsar «Mi posición» la app cambia sola a la ciudad donde estés
-if (!CITIES.some(c => c.id === st.city)) st.city = CITIES[0].id;
-setup(); loadAll(); recover();
+function boot() { if (!CITIES.some(c => c.id === st.city && (c.dentro || c.lista || ALL))) st.city = CITIES[0].id; setup(); loadAll(); recover(); }
+// lista de ciudades nuevas: la de la app y, si hay red, la de la web (así aparecen ciudades sin publicar otra versión)
+const addCities = l => { for (const c of l || []) if (!cityOf(c.id)) CITIES.push(c); };
+fetch('ciudades.json').then(r => r.json()).then(addCities).catch(() => {})
+  .then(() => NATIVE ? Promise.race([fetch(AUDIO_REMOTE + 'ciudades.json', { cache: 'no-cache' }).then(r => r.json()).then(addCities), new Promise(r => setTimeout(r, 3000))]).catch(() => {}) : 0)
+  .finally(boot);
 if ('serviceWorker' in navigator && !SIM && !NATIVE) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

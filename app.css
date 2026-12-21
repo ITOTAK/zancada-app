@@ -72,3 +72,5 @@ details summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--mute)}
 .about h2{font-size:24px;font-weight:800}.about h3{font-size:17px;margin-top:8px}
 .about p,.about li{font-size:14px;margin:0}.about ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
 .about a{color:var(--hi)}
+.sel{width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 16px system-ui,-apple-system,sans-serif;padding:8px 12px;margin-top:6px}
+label.lbl{display:block}
