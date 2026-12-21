@@ -19,7 +19,7 @@ const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && windo
 const BG = NATIVE ? window.Capacitor.registerPlugin('BackgroundGeolocation') : null;
 const fromBG = l => ({ coords: { longitude: l.longitude, latitude: l.latitude, accuracy: l.accuracy, heading: l.bearing, speed: l.speed }, timestamp: l.time || Date.now() });
 let SIM = /sim/.test(location.hash), SIMK = SIM ? +(location.hash.match(/sim(\d+)/) || [0, 5])[1] : 1;
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 // Ciudades: calles, lugares y rutas van dentro de la app; los audios de Vitoria-Gasteiz también.
 // Los del resto se descargan al salir, solo los de la ruta elegida (AUDIO_REMOTE).
 // Las 4 ciudades de la app llevan calles y datos dentro. Las demás (ciudades.json, generado por build_es.py)
@@ -193,8 +193,87 @@ function demo() {
   st.start = 'me'; setupStarts(); propose();
 }
 $('#bDemo').onclick = demo;
-$('#to2').onclick = () => { const r = route(); if (!r) return; $('#atajoBox').hidden = !r.atajo; show(2); };
+$('#to2').onclick = () => { const r = route(); if (!r) return; $('#atajoBox').hidden = !r.atajo; payNote(); show(2); };
 $('#back1').onclick = () => show(1);
+
+// ---------------------------------------------------------------- compras: 3 rutas gratis, ciudad 0,99 €, toda España 9,99 €
+// Cobra la tienda (Google Play o App Store). La app solo guarda en el móvil qué está desbloqueado y qué rutas
+// gratis se han probado; no envía nada a ningún servidor. La demostración no gasta rutas.
+const NP = NATIVE ? window.Capacitor.registerPlugin('NativePurchases') : null;
+const FREE = 3, FREE_M = 300, PACK = 'run.zancada.pack.es';
+const inPack = c => c !== 'lis'; // Lisboa no entra en el pack de España
+const pid = c => 'run.zancada.city.' + c;
+let pay = { own: [], tried: [] }; try { Object.assign(pay, JSON.parse(localStorage.getItem('zancada.pay') || '{}')); } catch (e) {}
+const paySave = () => { try { localStorage.setItem('zancada.pay', JSON.stringify(pay)); } catch (e) {} };
+const owns = c => pay.own.includes(pid(c)) || (inPack(c) && pay.own.includes(PACK));
+const routeKey = r => st.city + ':' + (r.gen ? r.nombre + ':' + r.km : r.id);
+const freeLeft = () => Math.max(0, FREE - pay.tried.length);
+const canGo = r => SIM || owns(st.city) || pay.tried.includes(routeKey(r)) || freeLeft() > 0;
+const prices = {};
+async function storeSync(restore) {
+  if (!NP) return;
+  try {
+    if (restore) await NP.restorePurchases();
+    const { purchases } = await NP.getPurchases({ productType: 'inapp' });
+    // Android: purchaseState "1" = comprado (no pendiente). iOS: transacción activa y no revocada.
+    const ok = (purchases || []).filter(p => p.purchaseState != null ? String(p.purchaseState) === '1' : p.isActive !== false && !p.revocationDate).map(p => p.productIdentifier);
+    pay.own = [...new Set(ok)]; paySave(); payNote(); ownNote();
+  } catch (e) { console.warn('compras', e); if (restore) throw e; }
+}
+function payNote() {
+  const r = route(), el = $('#payNote'); if (!el) return;
+  if (!r || SIM || owns(st.city)) { el.hidden = true; return; }
+  el.hidden = false;
+  el.textContent = pay.tried.includes(routeKey(r)) ? 'Ya probaste esta ruta: repetirla no gasta otra prueba.'
+    : freeLeft() ? `Rutas de prueba gratis: te ${freeLeft() === 1 ? 'queda 1' : 'quedan ' + freeLeft()} de ${FREE}. Se gasta al recorrer los primeros ${FREE_M} m.`
+    : `Has usado tus ${FREE} rutas gratis. Desbloquea ${cityName()} para seguir.`;
+}
+function ownNote() {
+  const el = $('#ownNote'); if (!el) return;
+  const names = pay.own.map(id => id === PACK ? 'toda España' : (cityOf(id.replace('run.zancada.city.', '')) || { nombre: id }).nombre);
+  el.textContent = (names.length ? 'Desbloqueado en este móvil: ' + names.join(', ') + '. ' : 'Aún no has comprado ninguna ciudad. ') + `Rutas gratis usadas: ${Math.min(FREE, pay.tried.length)} de ${FREE}.`;
+}
+function payLabels() {
+  const c = st.city, n = cityName();
+  $('#payCity').textContent = `Desbloquear ${n} · ${prices[pid(c)] || '0,99 €'}`;
+  $('#payPack').textContent = `Toda España (${CITIES.filter(x => inPack(x.id) && (x.dentro || x.lista)).length} ciudades) · ${prices[PACK] || '9,99 €'}`;
+}
+function paywall(auto) {
+  const c = st.city, n = cityName();
+  $('#payTtl').textContent = owns(c) ? `${n} ya está desbloqueada` : auto ? `Has usado tus ${FREE} rutas gratis` : `Desbloquear ${n}`;
+  $('#payTxt').textContent = owns(c) ? 'Puedes salir con todas sus rutas.' : `Con ${n} desbloqueada tienes para siempre todas sus rutas, a tu medida y populares, con narración. Pago único, sin suscripción.${inPack(c) ? ' El pack de España incluye también las ciudades que vayan llegando.' : ''}`;
+  $('#payCity').hidden = !NP || owns(c); $('#payPack').hidden = !NP || !inPack(c) || pay.own.includes(PACK);
+  $('#payRestore').hidden = !NP; $('#payLegal').hidden = !NP;
+  $('#payMsg').textContent = NP ? '' : 'Las compras se hacen en la app de Zancada para Android y iPhone.';
+  payLabels(); $('#pay').hidden = false;
+  if (NP) NP.getProducts({ productIdentifiers: [pid(c), PACK], productType: 'inapp' })
+    .then(({ products }) => { for (const p of products || []) prices[p.identifier] = p.priceString; payLabels(); }).catch(() => {});
+}
+async function buy(id) {
+  const bs = ['#payCity', '#payPack', '#payRestore'].map(x => $(x)); bs.forEach(b => b.disabled = true); $('#payMsg').textContent = 'Abriendo la tienda…';
+  try {
+    await NP.purchaseProduct({ productIdentifier: id, productType: 'inapp' });
+    if (!pay.own.includes(id)) pay.own.push(id); paySave(); await storeSync();
+    $('#payMsg').textContent = 'Listo: desbloqueado. ¡Buena salida!'; payNote(); ownNote(); setTimeout(() => { $('#pay').hidden = true; }, 1200);
+  } catch (e) {
+    const m = String((e && (e.code || e.message)) || e);
+    $('#payMsg').textContent = /cancel/i.test(m) ? 'Compra cancelada.' : /PENDING/i.test(m) ? 'Pago pendiente: se desbloqueará cuando la tienda lo confirme.'
+      : /OWNED/i.test(m) ? (storeSync(), 'Ya lo tenías comprado: restaurando…') : /NOT_FOUND|UNAVAILABLE|not found|invalid/i.test(m) ? 'Esta compra aún no está disponible en la tienda.' : 'No se pudo completar la compra. Inténtalo de nuevo.';
+  } finally { bs.forEach(b => b.disabled = false); }
+}
+async function restoreBuys(btn) {
+  const msg = btn.id === 'bRestore' ? $('#ownNote') : $('#payMsg'); btn.disabled = true; msg.textContent = 'Buscando tus compras…';
+  try { await storeSync(true); if (btn.id !== 'bRestore') { msg.textContent = owns(st.city) ? 'Compras restauradas.' : 'No hay compras que restaurar para esta ciudad.'; payLabels(); } }
+  catch (e) { msg.textContent = 'No se pudo conectar con la tienda. Inténtalo con conexión.'; }
+  finally { btn.disabled = false; }
+}
+$('#payCity').onclick = () => buy(pid(st.city));
+$('#payPack').onclick = () => buy(PACK);
+$('#payRestore').onclick = e => restoreBuys(e.currentTarget);
+$('#bRestore').onclick = e => restoreBuys(e.currentTarget);
+$('#payClose').onclick = () => { $('#pay').hidden = true; };
+if (!NP) $('#bRestore').hidden = true;
+if (NP) NP.addListener('transactionUpdated', () => storeSync()).catch(() => {});
 
 // ---------------------------------------------------------------- salida
 const PL = new Audio(); PL.preload = 'auto';
@@ -204,6 +283,7 @@ async function keepAwake() { try { if ('wakeLock' in navigator) { wake = await n
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && run && !run.ended && !wake) keepAwake(); });
 
 $('#to3').onclick = async () => {
+  if (!canGo(route())) { paywall(true); return; }
   // desbloqueo de audio y voz en iOS: tiene que ocurrir dentro del toque
   try { PL.src = SILENT; PL.play().catch(() => {}); } catch (e) {}
   try { if (!NATIVE && window.speechSynthesis) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch (e) {}
@@ -246,7 +326,7 @@ let map = null, layers = {};
 function start() {
   const r = route(), L = buildLine(r);
   const pois = r.pois.map(p => { const o = project(L, p.ll); const big = o.d > 60 && o.d <= (p.radio || 0); return { ...p, s: o.s, dRoute: o.d, tp: big ? at(L, o.s).ll : p.ll, big }; }).filter(p => p.dRoute < 120 || p.big);
-  run = { r, L, pois, t: 0, s: 0, dist: 0, ll: null, h: 0, speed: st.mode === 'correr' ? 3 : 1.3, fired: new Set(), heard: [], queue: [], playing: null, lastEnd: -99, paused: false, offT: 0, isOff: false, kmDone: 0, track: [], last: null, ended: false, logs: [], fix: false, wall: Date.now(), dRoute: 0, acquired: false };
+  run = { key: routeKey(r), city: st.city, r, L, pois, t: 0, s: 0, dist: 0, ll: null, h: 0, speed: st.mode === 'correr' ? 3 : 1.3, fired: new Set(), heard: [], queue: [], playing: null, lastEnd: -99, paused: false, offT: 0, isOff: false, kmDone: 0, track: [], last: null, ended: false, logs: [], fix: false, wall: Date.now(), dRoute: 0, acquired: false };
   Geo.simS = 0;
   $('#log').innerHTML = ''; log(`Salida: ${r.nombre} · ${fmtKm(L.len)} km · ${st.sound === 'narr' ? 'narración ' + st.lang.toUpperCase() + ' (' + st.dens + ')' : 'música'} · ${st.mode}${SIM ? ' · SIMULACIÓN' : ''}`);
   $('#now').innerHTML = `<h3>${st.sound === 'narr' ? 'Calentando motores' : 'Modo música'}</h3><p class="note">${st.sound === 'narr' ? 'La narración empieza un poco antes de llegar a cada lugar. ' + (NATIVE ? 'Puedes bloquear el móvil: el GPS y la narración siguen.' : 'Lleva la pantalla encendida: el navegador no da el GPS con el móvil bloqueado.') : 'Solo avisos de navegación sobre tu música.'}</p>`;
@@ -305,6 +385,7 @@ function tick() {
   if (!run || run.ended) return;
   const now = Date.now(), dt = (now - run.wall) / 1000 * SIMK; run.wall = now;
   if (!run.paused && run.fix) { run.t += dt; step(dt); }
+  if (!run.counted && !SIM && run.dist >= FREE_M) { run.counted = true; const k = run.key; if (!owns(run.city) && !pay.tried.includes(k)) { pay.tried.push(k); paySave(); log(`Ruta de prueba gratis gastada (${pay.tried.length} de ${FREE})`); } }
   if (!SIM && run.track.length > 1 && now - (run.savedAt || 0) > 15000) { run.savedAt = now; try { localStorage.setItem('zancada.live', JSON.stringify({ nombre: run.r.nombre, mode: st.mode, m: Math.round(run.dist), s: Math.round(run.t), at: now, track: run.track })); } catch (e) {} }
   if (run.lastFixAt && now - run.lastFixAt > 15000 && !SIM) gpsLine('Sin datos del GPS desde hace ' + Math.round((now - run.lastFixAt) / 1000) + ' s', true);
   ui();
@@ -485,7 +566,7 @@ $('#bForget').onclick = () => { try { localStorage.removeItem('zancada.hist'); l
 if (NATIVE) $$('#about a[href^="http"]').forEach(a => a.onclick = e => { e.preventDefault(); window.open(a.href, '_system'); });
 
 // la primera vez, Madrid; al pulsar «Mi posición» la app cambia sola a la ciudad donde estés
-function boot() { if (!CITIES.some(c => c.id === st.city && (c.dentro || c.lista || ALL))) st.city = CITIES[0].id; setup(); loadAll(); recover(); }
+function boot() { if (!CITIES.some(c => c.id === st.city && (c.dentro || c.lista || ALL))) st.city = CITIES[0].id; setup(); loadAll(); recover(); ownNote(); storeSync(); }
 // lista de ciudades nuevas: la de la app y, si hay red, la de la web (así aparecen ciudades sin publicar otra versión)
 const addCities = l => { for (const c of l || []) if (!cityOf(c.id)) CITIES.push(c); };
 fetch('ciudades.json').then(r => r.json()).then(addCities).catch(() => {})

@@ -50,6 +50,7 @@
   <div id="atajoBox" hidden><p class="lbl">Atajo señalizado</p><div class="seg" data-k="atajo"><button data-v="no">Ruta completa</button><button data-v="si">Tomar el atajo</button></div></div>
   <p class="note" id="pkgNote">Al salir se guardan en el móvil los audios de la ruta. Luego funciona sin conexión.</p>
   <div class="prog" aria-hidden="true"><i id="pkgBar"></i></div>
+  <p class="note" id="payNote" hidden></p>
   <button class="go" id="to3">Descargar y salir</button>
   <button class="go ghost" id="back1">Volver</button>
 </section>
@@ -79,6 +80,17 @@
 
 <div class="dlg" id="dlg" hidden><div><p id="dlgTxt"></p><div class="ctrl two"><button id="dlgNo">Seguir corriendo</button><button class="main" id="dlgYes">Terminar</button></div></div></div>
 
+<div class="dlg pay" id="pay" hidden role="dialog" aria-modal="true" aria-labelledby="payTtl"><div class="col">
+  <h2 id="payTtl"></h2>
+  <p id="payTxt"></p>
+  <button class="go" id="payCity"></button>
+  <button class="go" id="payPack"></button>
+  <p class="note" id="payMsg" role="status"></p>
+  <p class="note small" id="payLegal">Lo cobra Google Play o la App Store. El contenido se desbloquea al momento: al comprar aceptas que, una vez desbloqueado, no se aplica el derecho de desistimiento de 14 días.</p>
+  <button class="go ghost" id="payRestore">Restaurar compras</button>
+  <button class="go ghost" id="payClose">Ahora no</button>
+</div></div>
+
 <div class="about" id="about" hidden role="dialog" aria-modal="true" aria-labelledby="aboutTtl"><div>
   <h2 id="aboutTtl">Zancada</h2>
   <p>Corre o camina por la ciudad pasando por sus lugares más turísticos, con curiosidades por audio al pasar cerca. Versión <span id="ver"></span>.</p>
@@ -86,13 +98,17 @@
   <ul>
     <li>Tu ubicación se usa solo en este móvil para calcular las rutas, seguirte y lanzar la narración. No se envía a ningún servidor.</li>
     <li>No hay cuentas, publicidad ni analítica.</li>
-    <li>En Madrid, Barcelona y Lisboa, los audios de la ruta se descargan de nuestra web al salir: el servidor ve la IP del móvil, no tu ubicación.</li>
+    <li>Las compras las cobra Google Play o la App Store: la app no ve tus datos de pago. Solo guarda en este móvil qué ciudades tienes desbloqueadas y cuántas rutas gratis has probado.</li>
+    <li>Salvo en Vitoria-Gasteiz, los audios de la ruta se descargan de nuestra web al salir: el servidor ve la IP del móvil, no tu ubicación.</li>
     <li>El historial de salidas y tus ajustes se guardan solo en este móvil. Puedes borrarlos aquí.</li>
     <li>Con la salida en marcha, la app sigue usando el GPS con la pantalla bloqueada para avisarte de giros y lugares. Al terminar, deja de usarlo.</li>
   </ul>
   <p><a href="privacidad.html" id="privLink">Política de privacidad completa</a></p>
   <iframe id="privFrame" title="Política de privacidad" hidden style="width:100%;height:60vh;border:1px solid var(--line);border-radius:12px;background:#fff"></iframe>
   <button class="go ghost" id="bForget">Borrar mis datos de este móvil</button>
+  <h3>Compras</h3>
+  <p id="ownNote"></p>
+  <button class="go ghost" id="bRestore">Restaurar compras</button>
   <h3>Seguridad</h3>
   <p>Mira siempre el tráfico y respeta los semáforos: la app propone calles transitables, pero tú decides por dónde cruzar. Lleva el volumen a un nivel que te deje oír lo que pasa a tu alrededor.</p>
   <h3>Créditos y licencias de datos</h3>
@@ -101,7 +117,7 @@
     <li>Datos de lugares: Wikidata (CC0).</li>
     <li>Las curiosidades son textos originales de Zancada, escritos y verificados a partir de varias fuentes, entre ellas Wikipedia, oficinas de turismo y bibliotecas digitales.</li>
     <li>Voces de la narración: modelo Kokoro-82M (licencia Apache 2.0).</li>
-    <li>Software: Leaflet 1.9.4 (BSD-2-Clause, © Vladimir Agafonkin, CloudMade), Capacitor y sus plugins (MIT).</li>
+    <li>Software: Leaflet 1.9.4 (BSD-2-Clause, © Vladimir Agafonkin, CloudMade), Capacitor y sus plugins (MIT), Capgo Native Purchases (MPL-2.0).</li>
   </ul>
   <p>Contacto: <a href="mailto:zancadarun@gmail.com">zancadarun@gmail.com</a></p>
   <button class="go" id="aboutClose">Cerrar</button>

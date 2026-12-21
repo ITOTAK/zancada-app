@@ -74,3 +74,5 @@ details summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--mute)}
 .about a{color:var(--hi)}
 .sel{width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 16px system-ui,-apple-system,sans-serif;padding:8px 12px;margin-top:6px}
 label.lbl{display:block}
+
+.pay h2{font-size:21px;font-weight:800;margin:0}.pay p#payTxt{font-size:15px;font-weight:500;margin:0}.pay .col{gap:10px}.pay .note{margin:0;font-size:13px;font-weight:400}.pay .note.small{font-size:12px}
