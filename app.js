@@ -1,4 +1,4 @@
-// Zancada · app de prueba con GPS real. Todo ocurre en el móvil: la ubicación no se envía a ningún servidor.
+// Rutopolis · app de prueba con GPS real. Todo ocurre en el móvil: la ubicación no se envía a ningún servidor.
 {
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,7 +19,7 @@ const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && windo
 const BG = NATIVE ? window.Capacitor.registerPlugin('BackgroundGeolocation') : null;
 const fromBG = l => ({ coords: { longitude: l.longitude, latitude: l.latitude, accuracy: l.accuracy, heading: l.bearing, speed: l.speed }, timestamp: l.time || Date.now() });
 let SIM = /sim/.test(location.hash), SIMK = SIM ? +(location.hash.match(/sim(\d+)/) || [0, 5])[1] : 1;
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 // Ciudades: calles, lugares y rutas van dentro de la app; los audios de Vitoria-Gasteiz también.
 // Los del resto se descargan al salir, solo los de la ruta elegida (AUDIO_REMOTE).
 // Las 4 ciudades de la app llevan calles y datos dentro. Las demás (ciudades.json, generado por build_es.py)
@@ -52,8 +52,8 @@ const Geo = {
     this.cb = cb;
     if (SIM) { this.simT = setInterval(() => this.simStep(), 1000); return; }
     if (NATIVE) {
-      BG.addWatcher({ backgroundMessage: 'Zancada sigue tu salida para avisarte de giros y lugares.', backgroundTitle: 'Zancada · salida en marcha', requestPermissions: true, stale: false, distanceFilter: 0 },
-        (l, err) => { if (err) { gpsLine(err.code === 'NOT_AUTHORIZED' ? 'Sin permiso de ubicación: actívalo en Ajustes > Zancada' : 'Sin señal GPS…', true); return; } if (l) cb(fromBG(l)); })
+      BG.addWatcher({ backgroundMessage: 'Rutopolis sigue tu salida para avisarte de giros y lugares.', backgroundTitle: 'Rutopolis · salida en marcha', requestPermissions: true, stale: false, distanceFilter: 0 },
+        (l, err) => { if (err) { gpsLine(err.code === 'NOT_AUTHORIZED' ? 'Sin permiso de ubicación: actívalo en Ajustes > Rutopolis' : 'Sin señal GPS…', true); return; } if (l) cb(fromBG(l)); })
         .then(id => { this.nid = id; }).catch(e => gpsLine('No se pudo iniciar el GPS: ' + e.message, true));
       return;
     }
@@ -244,7 +244,7 @@ function paywall(auto) {
   $('#payTxt').textContent = owns(c) ? 'Puedes salir con todas sus rutas.' : `Con ${n} desbloqueada tienes para siempre todas sus rutas, a tu medida y populares, con narración. Pago único, sin suscripción.${inPack(c) ? ' El pack de España incluye también las ciudades que vayan llegando.' : ''}`;
   $('#payCity').hidden = !NP || owns(c); $('#payPack').hidden = !NP || !inPack(c) || pay.own.includes(PACK);
   $('#payRestore').hidden = !NP; $('#payLegal').hidden = !NP;
-  $('#payMsg').textContent = NP ? '' : 'Las compras se hacen en la app de Zancada para Android y iPhone.';
+  $('#payMsg').textContent = NP ? '' : 'Las compras se hacen en la app de Rutopolis para Android y iPhone.';
   payLabels(); $('#pay').hidden = false;
   if (NP) NP.getProducts({ productIdentifiers: [pid(c), PACK], productType: 'inapp' })
     .then(({ products }) => { for (const p of products || []) prices[p.identifier] = p.priceString; payLabels(); }).catch(() => {});
@@ -469,16 +469,16 @@ function finish(done) {
 }
 function gpx(R0 = { nombre: run.r.nombre, mode: st.mode, track: run.track }) {
   const n = esc(R0.nombre);
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Zancada" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${n}</name><desc>Ruta generada por Zancada con datos de © OpenStreetMap contributors (ODbL)</desc><copyright author="OpenStreetMap contributors"><license>https://opendatacommons.org/licenses/odbl/</license></copyright></metadata>\n<trk><name>${n}</name><type>${R0.mode === 'correr' ? 'running' : 'walking'}</type><trkseg>\n` +
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Rutopolis" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>${n}</name><desc>Ruta generada por Rutopolis con datos de © OpenStreetMap contributors (ODbL)</desc><copyright author="OpenStreetMap contributors"><license>https://opendatacommons.org/licenses/odbl/</license></copyright></metadata>\n<trk><name>${n}</name><type>${R0.mode === 'correr' ? 'running' : 'walking'}</type><trkseg>\n` +
     R0.track.map(p => `<trkpt lat="${p[1].toFixed(6)}" lon="${p[0].toFixed(6)}"><time>${new Date(p[2]).toISOString()}</time></trkpt>`).join('\n') + `\n</trkseg></trk></gpx>\n`;
 }
 async function saveGpx(text) {
-  const d = new Date(), name = `zancada-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.gpx`;
+  const d = new Date(), name = `rutopolis-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.gpx`;
   if (NATIVE) {
     try {
       const FS = window.Capacitor.registerPlugin('Filesystem'), SH = window.Capacitor.registerPlugin('Share');
       const w = await FS.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
-      await SH.share({ title: 'Salida Zancada (GPX)', files: [w.uri], dialogTitle: 'Guardar o compartir el GPX' });
+      await SH.share({ title: 'Salida Rutopolis (GPX)', files: [w.uri], dialogTitle: 'Guardar o compartir el GPX' });
     } catch (e) { if (!/cancel/i.test(e.message || '')) alertBox('No se pudo compartir el GPX: ' + (e.message || e)); }
     return;
   }

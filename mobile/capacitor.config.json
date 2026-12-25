@@ -1,6 +1,6 @@
 {
   "appId": "run.zancada.app",
-  "appName": "Zancada",
+  "appName": "Rutopolis",
   "webDir": "www",
   "android": { "useLegacyBridge": true },
   "ios": { "contentInset": "never" }

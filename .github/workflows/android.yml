@@ -35,7 +35,7 @@ jobs:
         run: ./gradlew --no-daemon bundleRelease assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: zancada-android-${{ github.run_number }}
+          name: rutopolis-android-${{ github.run_number }}
           path: |
             mobile/android/app/build/outputs/bundle/release/*.aab
             mobile/android/app/build/outputs/apk/release/*.apk

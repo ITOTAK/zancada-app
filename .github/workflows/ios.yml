@@ -31,8 +31,8 @@ jobs:
         working-directory: mobile/ios/App
         run: |
           xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath $RUNNER_TEMP/Zancada.xcarchive archive \
-            DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION=1.1.0 \
+            -archivePath $RUNNER_TEMP/Rutopolis.xcarchive archive \
+            DEVELOPMENT_TEAM=${{ secrets.APPLE_TEAM_ID }} CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION=${{ github.run_number }} MARKETING_VERSION=1.1.1 \
             -allowProvisioningUpdates \
             -authenticationKeyPath $RUNNER_TEMP/keys/AuthKey.p8 -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}
       - name: Subir a TestFlight
@@ -49,6 +49,6 @@ jobs:
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict></plist>
           PL
-          xcodebuild -exportArchive -archivePath $RUNNER_TEMP/Zancada.xcarchive -exportPath $RUNNER_TEMP/out -exportOptionsPlist $RUNNER_TEMP/export.plist \
+          xcodebuild -exportArchive -archivePath $RUNNER_TEMP/Rutopolis.xcarchive -exportPath $RUNNER_TEMP/out -exportOptionsPlist $RUNNER_TEMP/export.plist \
             -allowProvisioningUpdates \
             -authenticationKeyPath $RUNNER_TEMP/keys/AuthKey.p8 -authenticationKeyID ${{ secrets.ASC_KEY_ID }} -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }}

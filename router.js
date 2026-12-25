@@ -1,4 +1,4 @@
-// Zancada · motor de rutas a medida en el móvil (port de tech-gps/zancada_geo/router.py + street.py).
+// Rutopolis · motor de rutas a medida en el móvil (port de tech-gps/zancada_geo/router.py + street.py).
 // Todo se calcula en el dispositivo: la ubicación no sale del móvil.
 (function (G) {
 'use strict';

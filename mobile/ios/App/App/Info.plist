@@ -5,9 +5,9 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>es</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Zancada usa tu ubicación para proponerte recorridos desde donde estás, seguir tu salida y narrar cada lugar al pasar. La ubicación no sale de tu móvil.</string>
+	<string>Rutopolis usa tu ubicación para proponerte recorridos desde donde estás, seguir tu salida y narrar cada lugar al pasar. La ubicación no sale de tu móvil.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Zancada sigue tu salida con el móvil bloqueado para avisarte de los giros y narrar los lugares. La ubicación no sale de tu móvil.</string>
+	<string>Rutopolis sigue tu salida con el móvil bloqueado para avisarte de los giros y narrar los lugares. La ubicación no sale de tu móvil.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>
@@ -19,7 +19,7 @@
 	<array><string>es</string><string>en</string></array>
 
 	<key>CFBundleDisplayName</key>
-        <string>Zancada</string>
+        <string>Rutopolis</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
